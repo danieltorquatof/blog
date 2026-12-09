@@ -1,27 +1,14 @@
 [
   {
-    "listing": "/articles/index.html",
-    "items": [
-      "/articles/abstracting-executors-modular-game-loops/index.html"
-    ]
-  },
-  {
     "listing": "/projects/index.html",
     "items": [
       "/projects/minecraft-backup/index.html"
     ]
   },
   {
-    "listing": "/projects/minecraft-backup/index.html",
+    "listing": "/articles/index.html",
     "items": [
-      "/posts/reliable-automation-pipelines-persistent-game-worlds/index.html"
-    ]
-  },
-  {
-    "listing": "/posts/index.html",
-    "items": [
-      "/posts/reliable-automation-pipelines-persistent-game-worlds/index.html",
-      "/posts/how-to-ruin-your-company-and-team-with-ai/index.html"
+      "/articles/abstracting-executors-modular-game-loops/index.html"
     ]
   },
   {
@@ -35,6 +22,19 @@
       "/posts/reliable-automation-pipelines-persistent-game-worlds/index.html",
       "/projects/minecraft-backup/index.html",
       "/posts/how-to-ruin-your-company-and-team-with-ai/index.html"
+    ]
+  },
+  {
+    "listing": "/posts/index.html",
+    "items": [
+      "/posts/reliable-automation-pipelines-persistent-game-worlds/index.html",
+      "/posts/how-to-ruin-your-company-and-team-with-ai/index.html"
+    ]
+  },
+  {
+    "listing": "/projects/minecraft-backup/index.html",
+    "items": [
+      "/posts/reliable-automation-pipelines-persistent-game-worlds/index.html"
     ]
   }
 ]
