@@ -4,7 +4,7 @@ subtitle: "Automated, Git-versioned backups for Minecraft servers in Docker, on 
 description: "Docker images for the official Java server and Horizon, the Rust rewrite of Minecraft, that restore the world on startup and back it up to GitHub automatically."
 
 date: 2025-12-04
-date-modified: 2026-11-05
+date-modified: 2026-12-09
 
 # Permanent short link: /projects/<uuid>/ redirects here (utils/seo_postrender.py)
 uuid: 1377d434-1a15-4b62-aff5-c48ab1f38f16
@@ -43,7 +43,7 @@ draft: false
 
 ## Overview
 
-Minecraft Backup wraps a Minecraft server with a custom entrypoint that treats the world folder as a Git repository. It ships two images: one built on the official [`itzg/minecraft-server`](https://docker-minecraft-server.readthedocs.io/en/latest/) Java image, and one running [Horizon](https://github.com/horizon-rust/horizon), the community rewrite of Minecraft 26.3 in Rust. The world is restored from GitHub when the container starts, committed and pushed at a fixed interval while people play, and backed up one last time after the server stops cleanly, so a world can always be recovered, moved to another machine or rolled back to an earlier commit.
+Minecraft Backup wraps a Minecraft server with a custom entrypoint that treats the world folder as a Git repository. It ships two images: one built on the official [`itzg/minecraft-server`](https://docker-minecraft-server.readthedocs.io/en/latest/) Java image, and one running [Horizon](https://gitlab.com/horizon-rust/horizon), the community rewrite of Minecraft 26.3 in Rust. The world is restored from GitHub when the container starts, committed and pushed at a fixed interval while people play, and backed up one last time after the server stops cleanly, so a world can always be recovered, moved to another machine or rolled back to an earlier commit.
 
 * **Periodic backups**: a Git commit every `PERIODIC_INTERVAL` minutes, created only when something changed.
 * **Consistent snapshots**: automatic saving is paused (`save-off` / `save-all flush`) while files are staged.
@@ -51,6 +51,7 @@ Minecraft Backup wraps a Minecraft server with a custom entrypoint that treats t
 * **Safe credentials**: the GitHub token stays in memory, never in the remote URL, the repository config or the logs.
 * **Any Git remote**: GitHub by default, or GitLab, Gitea or a bare repository through `GIT_REMOTE_URL`.
 * **Java or Horizon (Rust)**: both servers use the vanilla world format, so the same backup repository can move from one to the other.
+* **Verified downloads**: the Horizon image checks the signature of Horizon's releases list and the hash of the archive before installing it, and refuses to start on game files prepared by a different release.
 * **Compatible with the official image**: every `itzg/minecraft-server` variable still works on the Java image.
 
 ## Quick start
@@ -62,7 +63,7 @@ cp .env.example .env   # set GITHUB_USER, GITHUB_TOKEN and REPO_NAME
 docker compose up -d --build
 ```
 
-For Horizon, prepare the Minecraft 26.3 game files from your own copy of the game with the Horizon launcher, then:
+For Horizon, prepare the Minecraft 26.3 game files from your own copy of the game with the Horizon launcher, using the same Horizon release the image builds (the newest Nightly by default), then:
 
 ```bash
 cp .env.horizon.example .env   # backup variables + HORIZON_EULA and HORIZON_RESOURCES_DIR
@@ -75,6 +76,7 @@ The [README](https://github.com/danieltorquatof/minecraft-backup#readme) covers 
 
 | Date | Update |
 | --- | --- |
+| 2026-12-09 | **Horizon moved to GitLab** ([PR #4](https://github.com/danieltorquatof/minecraft-backup/pull/4), [PR #5](https://github.com/danieltorquatof/minecraft-backup/pull/5)): Horizon's builds are now downloaded from its own server and verified against its Ed25519-signed releases list, since the old GitHub releases and checksum files are gone. The list keeps only the latest few Nightlies, so the image builds the newest one by default (`HORIZON_VERSION=latest`). At startup, the container checks that the game files fit the installed Horizon release and stops with instructions instead of letting the game crash in a loop. The image's license label is now `MIT AND LGPL-3.0-or-later`, following Horizon's move to the LGPL. |
 | 2026-11-05 | **Horizon (Rust) support** ([PR #2](https://github.com/danieltorquatof/minecraft-backup/pull/2), [PR #3](https://github.com/danieltorquatof/minecraft-backup/pull/3)): a second image runs a pinned, checksum-verified Horizon release with the same Git backups. Console commands go through Horizon's local control API instead of RCON, the world name and game files are set up on start, and stopping the game from inside (`/stop`) now ends the container with a final backup, as on the Java server. CI builds both images and smoke-tests Horizon. |
 | 2026-10-22 | **Reliability and security release** ([PR #1](https://github.com/danieltorquatof/minecraft-backup/pull/1)): backup commits no longer fail silently, graceful shutdown before the final backup, token removed from remote URLs and logs, consistent snapshots with backup locking, safer handling of empty or diverged remotes, RCON no longer published, Java 25 base image and CI (ShellCheck, Hadolint, compose validation, image build). |
 | 2025-12-04 | **Initial release**: periodic Git backups to GitHub, restore on startup and backup on shutdown. |

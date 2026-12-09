@@ -4,7 +4,7 @@ subtitle: "A practical exploration of reasoning, architecture and stable backup 
 description: "This post presents the reasoning process and technical decisions that led to the creation of a reliable backup and automation workflow for persistent game servers, including a real use case related to maintaining stable Minecraft sessions at home."
 
 date: 2025-12-04
-date-modified: 2026-11-05
+date-modified: 2026-12-09
 
 # Permanent short link: /posts/<uuid>/ redirects here (utils/seo_postrender.py)
 uuid: 272f6b74-e11a-4ade-a717-0e037d062c7c
@@ -20,11 +20,11 @@ draft: false
 ---
 
 ::: {.callout-note}
-## Updated on November 5, 2026
+## Updated on December 9, 2026
 
-The reference implementation now also runs [Horizon](https://github.com/horizon-rust/horizon), the community rewrite of Minecraft 26.3 in Rust, next to the official Java server ([PR #2](https://github.com/danieltorquatof/minecraft-backup/pull/2), [PR #3](https://github.com/danieltorquatof/minecraft-backup/pull/3)). This post now covers the new server layer, the Horizon image and how a stop from inside the game is handled.
+[Horizon](https://gitlab.com/horizon-rust/horizon), the community rewrite of Minecraft 26.3 in Rust, moved from GitHub to GitLab and now publishes its builds with a signed releases list instead of checksum files. The Horizon image follows it ([PR #4](https://github.com/danieltorquatof/minecraft-backup/pull/4), [PR #5](https://github.com/danieltorquatof/minecraft-backup/pull/5)): it builds the newest Nightly, verifies the list's signature and the archive's hash, and refuses to start on game files prepared by a different Horizon release. The sections on [`Dockerfile.horizon`](#dockerfile.horizon) and [`utils/horizon.sh`](#utilshorizon.sh) describe the new behaviour.
 
-The previous update (October 22, 2026) was a [reliability and security release](https://github.com/danieltorquatof/minecraft-backup/pull/1): most importantly, **the GitHub token is no longer embedded in the remote URL**, where the original version wrote it to the repository config and to the logs. See the [revision history](#revision-history).
+Horizon support arrived on November 5, 2026 ([PR #2](https://github.com/danieltorquatof/minecraft-backup/pull/2), [PR #3](https://github.com/danieltorquatof/minecraft-backup/pull/3)), next to the official Java server; the server layer, the Horizon image and how a stop from inside the game is handled are all covered below. The October 22, 2026 update was a [reliability and security release](https://github.com/danieltorquatof/minecraft-backup/pull/1): most importantly, **the GitHub token is no longer embedded in the remote URL**, where the original version wrote it to the repository config and to the logs. See the [revision history](#revision-history).
 :::
 
 ---
@@ -36,7 +36,7 @@ The complete implementation described throughout this post is publicly available
 **GitHub Repository**  
 [danieltorquatof/minecraft-backup](https://github.com/danieltorquatof/minecraft-backup) · [project page](../../projects/minecraft-backup/index.qmd) (status and updates)
 
-The project contains the full set of scripts, Docker definitions and utility functions that support the automation flow presented below. The excerpts in this post come from commit [`80236c9`](https://github.com/danieltorquatof/minecraft-backup/tree/80236c90b7946e809c9866075d8f63f861e723ab); reviewing the code directly in the repository can help contextualise the behaviour of each component and illustrate how the pieces integrate in practice.
+The project contains the full set of scripts, Docker definitions and utility functions that support the automation flow presented below. The excerpts in this post come from commit [`739d3b2`](https://github.com/danieltorquatof/minecraft-backup/tree/739d3b24e477d3febacd8e096ae921447be29849); reviewing the code directly in the repository can help contextualise the behaviour of each component and illustrate how the pieces integrate in practice.
 
 ---
 
@@ -46,7 +46,7 @@ Although the full implementation is available in the repository, a few excerpts 
 
 ### scripts/autosave.sh
 
-[View on GitHub](https://github.com/danieltorquatof/minecraft-backup/blob/80236c90b7946e809c9866075d8f63f861e723ab/scripts/autosave.sh)
+[View on GitHub](https://github.com/danieltorquatof/minecraft-backup/blob/739d3b24e477d3febacd8e096ae921447be29849/scripts/autosave.sh)
 
 ```bash
 #!/bin/bash
@@ -81,7 +81,7 @@ log "AUTOSAVE" "Execution completed."
 
 ### utils/saveWorld.sh
 
-[View on GitHub](https://github.com/danieltorquatof/minecraft-backup/blob/80236c90b7946e809c9866075d8f63f861e723ab/utils/saveWorld.sh)
+[View on GitHub](https://github.com/danieltorquatof/minecraft-backup/blob/739d3b24e477d3febacd8e096ae921447be29849/utils/saveWorld.sh)
 
 ```bash
 # Flushes the world to disk (when the server is running), commits every change and pushes it.
@@ -135,7 +135,7 @@ saveWorld() {
 
 ### utils/server.sh: one interface, two servers
 
-[View on GitHub](https://github.com/danieltorquatof/minecraft-backup/blob/80236c90b7946e809c9866075d8f63f861e723ab/utils/server.sh)
+[View on GitHub](https://github.com/danieltorquatof/minecraft-backup/blob/739d3b24e477d3febacd8e096ae921447be29849/utils/server.sh)
 
 `SERVER_FLAVOR` is set by each Dockerfile. The Java image sends console commands through RCON; Horizon has a local control API (`horizon-server cmd`), so it needs no RCON at all. Everything above this layer only calls `server_cmd` and `server_online`:
 
@@ -160,7 +160,7 @@ server_online() {
 
 ### utils/common.sh: credentials
 
-[View on GitHub](https://github.com/danieltorquatof/minecraft-backup/blob/80236c90b7946e809c9866075d8f63f861e723ab/utils/common.sh)
+[View on GitHub](https://github.com/danieltorquatof/minecraft-backup/blob/739d3b24e477d3febacd8e096ae921447be29849/utils/common.sh)
 
 The token is handed to Git through an inline credential helper defined in environment variables, so it never reaches the remote URL, a config file or the logs:
 
@@ -253,6 +253,8 @@ The project uses a modular structure that separates concerns and creates predict
 ├── docker-compose.horizon.yml # Horizon server (Rust)
 ├── Dockerfile                 # Java image
 ├── Dockerfile.horizon         # Horizon image
+├── build
+│   └── fetch-horizon.sh       # Verifies and downloads a Horizon release (Dockerfile.horizon)
 ├── entrypoint.sh              # Startup → periodic loop → graceful shutdown
 ├── .env.example               # Java settings
 ├── .env.horizon.example       # Horizon settings
@@ -313,7 +315,9 @@ This duality of stability and customisation supports the idea of predictable inf
 
 ### Dockerfile.horizon
 
-Horizon publishes an official Dockerfile but no image, so `Dockerfile.horizon` downloads a pinned, dated nightly release and verifies it against the published `SHA256SUMS` before installing the same scripts. Pinning matters here: Horizon changes daily, so a new version is tested on a copy of the world before the pin moves. The image runs as UID 1000, like the Java one, and adds a Docker health check.
+Horizon publishes an official Dockerfile but no image, so `Dockerfile.horizon` builds one. Horizon serves its releases from its own download server with no checksum file; instead, a releases list signed with Ed25519 pins the SHA-256 and size of every archive. `build/fetch-horizon.sh` follows Horizon's own server installer: it checks the list's signature against Horizon's release key, picks the release, then downloads the archive and checks its size and hash before unpacking it. Any mismatch stops the build, and a list that is not signed by a known key is treated as tampered with.
+
+The list keeps only the latest few Nightlies and older builds are removed from the server, so a pinned version stops building within weeks. `HORIZON_VERSION` therefore defaults to `latest`, the newest Nightly, and the Dockerfile fetches the list on every build so Docker's cache cannot hold on to an old one. A tag can still be pinned while the list carries it. The cost is that any rebuild may pick up a newer Horizon that upgrades the world, so the README asks for a copy of the world before rebuilding. The image records the installed release in `/opt/horizon/HORIZON_RELEASE`, runs as UID 1000, like the Java one, and adds a Docker health check.
 
 ---
 
@@ -388,7 +392,7 @@ The server backend shown in the excerpts: how to start the server, send it conso
 
 ### utils/horizon.sh
 
-Runs only on the Horizon image, before the world is restored. It writes `server.toml` on the first start, always sets the world name to the backup repository name, turns off Horizon's own zip backups (they also pause saving and would collide with the Git ones) and checks that the prepared game files are present, stopping the container with a clear message when they are not.
+Runs only on the Horizon image, before the world is restored. It writes `server.toml` on the first start, always sets the world name to the backup repository name, turns off Horizon's own zip backups (they also pause saving and would collide with the Git ones) and checks the prepared game files. They must be present, and they must fit the Horizon release in the image: game files only work with the release that prepared them, and a newer Horizon left the game restarting in a loop while the container stayed up. The script runs `horizon-prepare --check` against them, which needs neither Java nor the game itself, and ignores missing sounds, since only the game client plays them. When the files do not fit, it lists what is wrong, names the release to prepare them with and stops the container; downloaded files are deleted so the next start fetches them again.
 
 ---
 
@@ -441,7 +445,7 @@ Guide the user in defining:
 * Minecraft server settings and the base image tag
 * Backup intervals and an optional Git remote other than GitHub
 * Metadata for commits
-* For Horizon: the EULA, where the prepared game files are and first-start settings such as the seed and whitelist
+* For Horizon: the EULA, the release to build (`latest` by default), where the prepared game files are and first-start settings such as the seed and whitelist
 
 This separation of configuration strengthens clarity and reduces accidental misconfiguration, and the entrypoint refuses to start with an invalid one.
 
@@ -453,7 +457,7 @@ Although the technical implementation is interesting, the motivation emerged fro
 
 Creating an infrastructure that handles backups automatically removed the cognitive load entirely. It also ensured that every session became safe. The system evolved from a personal inconvenience into an elegant example of how automation thinking can improve both professional and personal digital environments.
 
-This project demonstrates that reliable systems do not appear spontaneously. They are built through reasoning, testing and iteration. The first version already worked for everyday use, yet running it for months revealed failures that only appear over time: commits that failed without a committer identity, a token that leaked into the logs, a final backup racing against the server's own shutdown. Adding a second server later was mostly a matter of putting a small interface where the code used to call RCON directly, and testing it against the real thing exposed the one behaviour no documentation mentioned: a game that stops while its supervisor keeps running. Whether used for game worlds, business processes or experimental environments, the principles remain consistent: predictable automation, clear observability and robust fallback mechanisms.
+This project demonstrates that reliable systems do not appear spontaneously. They are built through reasoning, testing and iteration. The first version already worked for everyday use, yet running it for months revealed failures that only appear over time: commits that failed without a committer identity, a token that leaked into the logs, a final backup racing against the server's own shutdown. Adding a second server later was mostly a matter of putting a small interface where the code used to call RCON directly, and testing it against the real thing exposed the one behaviour no documentation mentioned: a game that stops while its supervisor keeps running. Following a project that changes daily added two more: when Horizon changed hosts and dropped its checksum files, the image moved to verifying a signed releases list, and since a rebuild can now bring a newer release, the container checks that the game files fit it before starting instead of letting the game crash in a loop. Whether used for game worlds, business processes or experimental environments, the principles remain consistent: predictable automation, clear observability and robust fallback mechanisms.
 
 ---
 
@@ -467,6 +471,7 @@ I hope this explanation clarifies not only what the system does, but also how it
 
 ## Revision history
 
+* **December 9, 2026**: Followed Horizon's move to GitLab and its signed releases list ([PR #4](https://github.com/danieltorquatof/minecraft-backup/pull/4), [PR #5](https://github.com/danieltorquatof/minecraft-backup/pull/5)): `Dockerfile.horizon` and `build/fetch-horizon.sh`, `latest` as the default Horizon version and the game file check in `utils/horizon.sh`. Code links now point to commit `739d3b2`; the excerpts did not change.
 * **November 5, 2026**: Added Horizon (Rust) support to the reference implementation ([PR #2](https://github.com/danieltorquatof/minecraft-backup/pull/2), [PR #3](https://github.com/danieltorquatof/minecraft-backup/pull/3)): server layer (`utils/server.sh`) in the excerpts, Horizon image and compose file, Horizon setup and the in-game stop watcher.
 * **October 22, 2026**: Updated for the reliability and security release of the reference implementation ([PR #1](https://github.com/danieltorquatof/minecraft-backup/pull/1)): new code excerpts, credential handling, graceful shutdown, consistent snapshots, Java 25 image and CI.
 * **December 4, 2025**: First published.
